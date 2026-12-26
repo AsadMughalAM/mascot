@@ -18,6 +18,7 @@ const SHAPES: Record<string, ReactNode> = {
   play: <><circle cx="12" cy="12" r="8" /><path d="M4.4 10q7.6 4.4 15.2 0M12 4q-4 8 0 16" /></>,
   customize: <><path d="M12 4a8 8 0 1 0 0 16c1.6 0 1.8-1.1 1.2-2-.8-1.3 0-2.6 1.6-2.6H17a3 3 0 0 0 3-3C20 7.6 16.4 4 12 4z" /><circle cx="8.4" cy="11" r="1" fill="currentColor" /><circle cx="12" cy="8.2" r="1" fill="currentColor" /><circle cx="15.8" cy="10" r="1" fill="currentColor" /></>,
   personality: <path d="M5 7h7M16 7h3M5 12h2M11 12h8M5 17h8M17 17h2M14 5v4M9 10v4M15 15v4" />,
+  mic: <><rect x="9" y="3.6" width="6" height="10.4" rx="3" /><path d="M5.8 11.4a6.2 6.2 0 0 0 12.4 0M12 17.6v2.8" /></>,
   sound: <path d="M5 10v4h3l4 3.4V6.6L8 10zM15 9.4q2 2.6 0 5.2M17.4 7.2q3.6 4.8 0 9.6" />,
   muted: <path d="M5 10v4h3l4 3.4V6.6L8 10zM15.4 9.8l4.4 4.4M19.8 9.8l-4.4 4.4" />,
 };

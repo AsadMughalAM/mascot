@@ -43,6 +43,10 @@ class Brain {
   crossed = { value: 0 };
   /** How hard his face is being pulled, 0..1. */
   strain = 0;
+  /** Someone is talking to him. */
+  attentive = false;
+  /** How wide his own words open his mouth, 0..1; null when quiet. */
+  talking: number | null = null;
   autoHabits = true;
   now = 0;
 
@@ -157,6 +161,7 @@ class Brain {
   /** Where he looks in screen space (-1..1), given where the cursor is. */
   gaze(x: number, y: number): [number, number] {
     const t = this.now - this.habitStarted;
+    if (this.attentive || this.talking !== null) return [Math.sin(this.now * 1.6) * 0.08, -0.05];
     if (this.habit === "nap" || this.dozing) return [0, 0];
     if (this.habit === "ignore") {
       // Turns away, sneaks a look to check you noticed, turns away again.
@@ -193,6 +198,8 @@ class Brain {
     for (const key of Object.keys(IDLE) as (keyof Face)[]) {
       this.face[key] = MathUtils.damp(this.face[key], target[key], speed, dt);
     }
+    // Lips have to keep up with syllables.
+    if (this.talking !== null) this.face.mouthOpen = MathUtils.damp(this.face.mouthOpen, this.talking * 1.15, 32, dt);
   }
 
   private pose() {
@@ -209,6 +216,15 @@ class Brain {
       const wide = Math.sqrt(Math.max(0, Math.sin(Math.PI * MathUtils.clamp(time / SECONDS.yawn, 0, 1))));
       Object.assign(target, { lid: 0.1 + wide * 0.85, lowerLid: wide * 0.3, mouthOpen: wide * 1.5, browY: wide * 0.1, lean: -wide * 0.2, ear: -wide * 0.3 });
     }
+    if (this.attentive) {
+      // All ears.
+      Object.assign(target, { lid: 0, lowerLid: 0, browY: 0.1, pupil: 1.22, sparkle: 0.6, smile: 1.1, mouthOpen: 0, ear: 0.4, tilt: 0.16, lean: 0.06, tail: 4 });
+    } else if (this.talking !== null) {
+      Object.assign(target, {
+        lid: 0.04, lowerLid: 0.22, browY: 0.03 + this.talking * 0.08, sparkle: 0.8, smile: 1.25, mouthOpen: this.talking * 1.15, mouthWide: 1.05,
+        ear: 0.12, tilt: Math.sin(this.now * 3.1) * 0.08, lean: this.talking * 0.05, squash: 1 + this.talking * 0.045, tail: 9,
+      });
+    }
     if (this.mood === "sleepy") target.lid += Math.max(0, Math.sin(this.now * 1.1)) ** 6 * 0.36;
     if (this.strain > 0.02) {
       const { lerp } = MathUtils;
@@ -222,7 +238,7 @@ class Brain {
   }
 
   private getBored() {
-    if (this.strain > 0.02) return this.touch();
+    if (this.strain > 0.02 || this.attentive || this.talking !== null) return this.touch();
     const { sleepiness } = personality.get();
     const patience = 1.4 - sleepiness;
     const quiet = this.now - this.lastInput;

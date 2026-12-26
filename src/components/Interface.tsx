@@ -6,6 +6,7 @@ import Icon from "./icons";
 import { puppet, type Part } from "./puppet";
 import { ACCESSORIES, EYE_COLORS, FURS, look, personality } from "./settings";
 import { sounds } from "./sounds";
+import TalkButton from "./TalkButton";
 import { toys } from "./toys";
 
 const PANELS = ["pet", "play", "customize", "personality"] as const;
@@ -213,7 +214,8 @@ export default function Interface() {
         </div>
       )}
 
-      <div className="absolute right-5 top-5">
+      <div className="absolute right-5 top-5 z-10 flex gap-2.5">
+        <TalkButton className={`${PRESS} ${FOCUS}`} />
         <button
           type="button"
           aria-label={muted ? "Sound off" : "Sound on"}

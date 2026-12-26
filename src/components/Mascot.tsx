@@ -20,6 +20,7 @@ import { puppet, type Part } from "./puppet";
 import { EYE_COLORS, FURS, LIGHTS, look } from "./settings";
 import { sounds } from "./sounds";
 import { toys } from "./toys";
+import { voice } from "./voice";
 
 gsap.registerPlugin(useGSAP, ScrollTrigger);
 
@@ -293,6 +294,7 @@ export default function Mascot() {
     const time = furUniforms.uTime.value + dt;
     furUniforms.uTime.value = time;
     furUniforms.uPixel.value = (2 * Math.tan(MathUtils.degToRad(18))) / (size.height * viewport.dpr);
+    voice.tick();
     brain.update(dt);
     puppet.range = clamp(viewport.width / 2 - 1.5, 0.15, 1.9);
     puppet.update(dt);

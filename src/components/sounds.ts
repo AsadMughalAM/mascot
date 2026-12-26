@@ -24,6 +24,9 @@ const STORAGE_KEY = "barfi-muted";
 class Sounds {
   private context: AudioContext | null = null;
   private master!: GainNode;
+  private meter!: AnalyserNode;
+  private readings = new Float32Array(1024);
+  private ducked = false;
   private noise!: AudioBuffer;
   private purring!: GainNode;
   private air!: GainNode;
@@ -69,6 +72,35 @@ class Sounds {
       this.context = null;
       this.speaking = null;
     };
+  }
+
+  /** The one audio context. Call from a click the first time. */
+  open() {
+    if (!this.context) this.build();
+    return this.context!;
+  }
+
+  /** Plays a ready-made sound as his voice, silencing any chirp in progress. */
+  play(source: AudioBufferSourceNode) {
+    const now = this.open().currentTime;
+    this.speaking?.gain.cancelScheduledValues(now);
+    this.speaking?.gain.setTargetAtTime(0, now, 0.02);
+    source.connect(this.master);
+  }
+
+  /** How loud he and the room effects are right now. */
+  level() {
+    if (!this.context) return 0;
+    this.meter.getFloatTimeDomainData(this.readings);
+    return Math.sqrt(this.readings.reduce((sum, v) => sum + v * v, 0) / this.readings.length);
+  }
+
+  /** Hushes wind and ambience, so the microphone hears people and not them. */
+  duck(on: boolean) {
+    this.ducked = on;
+    const { wind, night, ambience } = look.get();
+    this.setAmbience(ambience, night);
+    this.setWind(wind ? 1 : 0);
   }
 
   petting(on: boolean) {
@@ -117,16 +149,16 @@ class Sounds {
   setAmbience(on: boolean, night: boolean) {
     this.ambient = { on, night };
     if (!this.context) return;
-    this.air.gain.setTargetAtTime(on ? (night ? 0.05 : 0.075) : 0, this.context.currentTime, 0.8);
+    this.air.gain.setTargetAtTime(on && !this.ducked ? (night ? 0.05 : 0.075) : 0, this.context.currentTime, 0.8);
   }
 
   setWind(strength: number) {
-    if (this.context) this.gusts.gain.setTargetAtTime(strength * 0.22, this.context.currentTime, 0.5);
+    if (this.context) this.gusts.gain.setTargetAtTime(this.ducked ? 0 : strength * 0.22, this.context.currentTime, 0.5);
   }
 
   /** Sparse chimes by day, crickets by night. Called every frame. */
   tick(now: number) {
-    if (!this.context || !this.ambient.on || now < this.nextChime) return;
+    if (!this.context || !this.ambient.on || this.ducked || now < this.nextChime) return;
     if (this.ambient.night) {
       this.nextChime = now + 0.9 + Math.random() * 1.6;
       for (let i = 0; i < 3; i++) this.tone("sine", [[0, 4300], [1, 4200]], 0.035, 0.018, i * 0.06);
@@ -175,7 +207,9 @@ class Sounds {
     const limiter = context.createDynamicsCompressor();
     limiter.threshold.value = -10;
     limiter.ratio.value = 12;
-    this.master.connect(limiter).connect(context.destination);
+    this.meter = context.createAnalyser();
+    this.meter.fftSize = 1024;
+    this.master.connect(limiter).connect(this.meter).connect(context.destination);
 
     this.noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
     const samples = this.noise.getChannelData(0);
