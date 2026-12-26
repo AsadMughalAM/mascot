@@ -41,6 +41,8 @@ class Backdrop {
   private image: WebGLRenderTarget | null = null;
   private environment: WebGLRenderTarget | null = null;
   private key = "";
+  private wanted = "";
+  private steady = 0;
 
   update(gl: WebGLRenderer, camera: PerspectiveCamera, scene: Scene, delta: number) {
     const size = gl.getDrawingBufferSize(new Vector2());
@@ -52,7 +54,13 @@ class Backdrop {
     uWindow.value.set((tall - 1 - view.offsetY / view.fullHeight) / tall, 1 / tall);
     uFade.value += (1 - uFade.value) * (1 - Math.exp(-4 * delta)); // settle in after a change
     if (key === this.key || !size.x || !size.y) return;
-    if (!this.key.startsWith(`${place} ${night} `)) uFade.value = 0.35;
+    if (key !== this.wanted) this.steady = 0;
+    this.wanted = key;
+    this.steady += delta;
+    const sameSet = this.key.startsWith(`${place} ${night} `);
+    // A phone's address bar resizes the page as it slides; redraw once it stops.
+    if (sameSet && this.steady < 0.25) return;
+    if (!sameSet) uFade.value = 0.35;
     this.key = key;
     const set = place === "room" ? buildRoom(night) : buildStudio(night);
 

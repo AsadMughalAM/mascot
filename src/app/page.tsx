@@ -4,7 +4,8 @@ import SceneLoader from "@/components/SceneLoader";
 export default function Home() {
   return (
     <main className="h-[250vh]">
-      <div className="sticky top-0 h-screen">
+      {/* dvh, not vh: on phones vh includes the part behind the address bar. */}
+      <div className="sticky top-0 h-dvh">
         <SceneLoader />
         <Interface />
       </div>
