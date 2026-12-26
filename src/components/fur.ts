@@ -10,6 +10,8 @@ export const furUniforms = {
   uTime: { value: 0 },
   /** World size of one pixel at distance 1. */
   uPixel: { value: 0.001 },
+  /** Hair thickness; fewer hairs are drawn thicker to cover as much. */
+  uThick: { value: 1 },
   uSway: { value: new Vector3() },
   uTouch: { value: new Vector3() },
   uTouchAmount: { value: 0 },
@@ -75,7 +77,7 @@ const LIGHT = /* glsl */ `
     vec3 light = uKeyLight * key;
     light += mix(uGroundLight, uSkyLight, n.y * 0.5 + 0.5);
     light += uKickerLight * smoothstep(0.25, 1.0, dot(n, vec3(-0.93, 0.12, -0.34)));
-    light *= mix(0.42, 1.0, smoothstep(-1.65, -0.35, height));
+    light *= mix(0.55, 1.0, smoothstep(-1.65, -0.5, height));
     return albedo * uFur * light;
   }
   // Rolls highlights off gently so white fur never clips.
@@ -85,14 +87,13 @@ const LIGHT = /* glsl */ `
 export const furMaterial = new ShaderMaterial({
   uniforms: furUniforms,
   side: DoubleSide,
-  alphaToCoverage: true,
   vertexShader: STRETCH + /* glsl */ `
     attribute vec3 aRoot, aNormal, aComb, aColor;
     attribute vec2 aShape; // length, random
-    uniform float uTime, uTouchAmount, uPixel, uWind;
+    uniform float uTime, uTouchAmount, uPixel, uThick, uWind;
     uniform vec3 uSway, uTouch;
     varying vec3 vColor, vNormalW, vView, vTangentW;
-    varying float vT, vHeight, vAlpha;
+    varying float vT, vHeight;
 
     vec3 strand(float t, vec3 root, vec3 n, vec3 comb, vec3 push) {
       vec3 wave = cross(n, comb) * sin(t * 5.0 + aShape.y * 6.3) * 0.16;
@@ -100,7 +101,6 @@ export const furMaterial = new ShaderMaterial({
     }
 
     void main() {
-      float t = position.y;
       vec3 root = (modelMatrix * vec4(aRoot, 1.0)).xyz;
       vec3 n = normalize(mat3(modelMatrix) * aNormal);
       // Hair on the far side can't be seen: skip nearly all its work.
@@ -108,6 +108,16 @@ export const furMaterial = new ShaderMaterial({
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         return;
       }
+      // Hairs are solid, never see-through: phones draw partial cover as a grid.
+      // One too thin for a pixel is cut short or left out instead, at random.
+      float finest = uPixel * distance(cameraPosition, root) * 0.5;
+      float thick = 0.0036 * uThick;
+      float reach = clamp((1.0 - fract(aShape.y * 91.7) * finest / thick) / 0.85, 0.0, 1.0);
+      if (reach < 0.08) {
+        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        return;
+      }
+      float t = position.y * reach;
       vec3 comb = mat3(modelMatrix) * aComb;
 
       // Gusts roll across him from the left.
@@ -127,15 +137,10 @@ export const furMaterial = new ShaderMaterial({
       vec3 tangent = strand(t + 0.05, root, n, comb, push) - p;
       vec3 toCamera = cameraPosition - p;
       vec3 side = normalize(cross(tangent, toCamera) + 1e-6);
-      // Hairs thinner than a pixel are thinned out at random. Fading them all alike
-      // would fill the same coverage sample, and the coat would never turn solid.
       // Stretched skin spreads its hairs apart, so each one covers more.
-      float width = 0.0036 * (1.0 - t * 0.85) * (1.0 + 0.8 * distance(rest, root));
-      float shown = max(width, uPixel * length(toCamera) * 0.5);
-      p += side * position.x * shown;
+      float width = thick * (1.0 - t * 0.85) * (1.0 + 0.8 * distance(rest, root));
+      p += side * position.x * max(width, finest);
 
-      float odds = fract(aShape.y * 91.7);
-      vAlpha = smoothstep(odds - 0.3, odds + 0.3, width / shown);
       vColor = aColor * (0.93 + 0.12 * aShape.y);
       vNormalW = n;
       vView = toCamera;
@@ -146,14 +151,14 @@ export const furMaterial = new ShaderMaterial({
     }`,
   fragmentShader: LIGHT + /* glsl */ `
     varying vec3 vColor, vNormalW, vView, vTangentW;
-    varying float vT, vHeight, vAlpha;
+    varying float vT, vHeight;
     void main() {
       vec3 n = normalize(vNormalW);
       vec3 v = normalize(vView);
       vec3 hair = normalize(vTangentW);
       float across = dot(hair, KEY);
       vec3 color = furLight(vColor, n, vHeight);
-      color *= mix(0.82, 1.07, vT) * mix(0.9, 1.05, sqrt(max(1.0 - across * across, 0.0)));
+      color *= mix(0.94, 1.5, smoothstep(0.0, 0.8, vT)) * mix(0.9, 1.05, sqrt(max(1.0 - across * across, 0.0)));
 
       float lit = smoothstep(-0.3, 0.8, dot(n, KEY));
       float along = dot(hair, normalize(KEY + v));
@@ -162,7 +167,7 @@ export const furMaterial = new ShaderMaterial({
       float rim = pow(1.0 - max(dot(n, v), 0.0), 2.5);
       vec3 back = mix(vec3(1.0, 0.72, 0.52), vec3(1.0, 0.98, 0.95), smoothstep(-0.5, 0.4, n.x));
       color += vColor * uFur * back * (uKeyLight.r + 0.32) * rim * vT * 0.22 * smoothstep(-1.5, 0.0, vHeight);
-      gl_FragColor = vec4(shoulder(color), vAlpha);
+      gl_FragColor = vec4(shoulder(color), 1.0);
       #include <colorspace_fragment>
     }`,
 });
@@ -186,7 +191,7 @@ export const skinMaterial = new ShaderMaterial({
     varying vec3 vColor, vNormalW;
     varying float vHeight;
     void main() {
-      gl_FragColor = vec4(shoulder(furLight(vColor, normalize(vNormalW), vHeight) * 0.9), 1.0);
+      gl_FragColor = vec4(shoulder(furLight(vColor, normalize(vNormalW), vHeight) * 0.95), 1.0);
       #include <colorspace_fragment>
     }`,
 });
@@ -356,12 +361,25 @@ export function seeded(seed: number) {
   };
 }
 
-/** Thins the coat when the device can't keep up. Hairs are in random order. */
+/**
+ * Lightens the picture until the device keeps up: fewer but thicker hairs
+ * first, then a lower resolution. Hairs are in random order, so any share works.
+ */
 class FurQuality {
+  /** Part of the screen's full sharpness in use. */
+  sharpness = 1;
   private coats = new Map<InstancedBufferGeometry, number>();
   private share = 1;
+  private thick = 1;
   private frame = 1 / 60;
   private wait = 3;
+  private steps = 0;
+
+  /** Hair thickness to start from. */
+  begin(thick: number) {
+    this.thick = thick;
+    furUniforms.uThick.value = thick * this.share ** -0.75;
+  }
 
   add(geometry: InstancedBufferGeometry) {
     this.coats.set(geometry, geometry.instanceCount);
@@ -369,11 +387,18 @@ class FurQuality {
   }
 
   update(delta: number) {
-    this.frame += (Math.min(delta, 0.1) - this.frame) * 0.04;
-    this.wait -= Math.min(delta, 0.1);
-    if (this.wait > 0 || this.frame < 1 / 42 || this.share <= 0.4) return;
-    this.share *= 0.82;
-    this.wait = 1.5;
+    // A long gap is a hidden tab or a one-off load, not a slow device.
+    if (delta > 0.25) return;
+    this.frame += (delta - this.frame) * 0.04;
+    this.wait -= delta;
+    if (this.wait > 0 || this.frame < 1 / 45 || this.steps >= 7) return;
+    this.wait = 1.2;
+    if (this.steps++ % 3 === 2) {
+      this.sharpness *= 0.82;
+      return;
+    }
+    this.share *= 0.8;
+    this.begin(this.thick);
     this.coats.forEach((full, geometry) => (geometry.instanceCount = Math.round(full * this.share)));
   }
 }
@@ -429,6 +454,9 @@ export function growFur(surface: BufferGeometry, coat: Coat) {
     c.y += (random() - 0.5) * wild * 2 + gather(p.y, p.z * 3) * pinch;
     c.z += (random() - 0.5) * wild * 2 + gather(p.z, p.x * 3) * pinch;
     coat.color(p, shade);
+    // Tufts catch the light in the middle and fall into shade between them.
+    const apart = Math.hypot(gather(p.x, p.y * 3), gather(p.y, p.z * 3), gather(p.z, p.x * 3)) / TUFT;
+    if (length > 0.06) shade.multiplyScalar(1.04 - 0.16 * Math.min(apart, 1) ** 2);
     p.toArray(root, grown * 3);
     n.toArray(normal, grown * 3);
     c.toArray(comb, grown * 3);

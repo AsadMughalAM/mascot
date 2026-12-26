@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { MathUtils, NeutralToneMapping, type PerspectiveCamera } from "three";
 import { backdrop } from "./backdrop";
+import { sharpest } from "./device";
 import Drift from "./Drift";
 import Mascot from "./Mascot";
 import { puppet } from "./puppet";
@@ -35,7 +36,7 @@ function Backdrop() {
 
 export default function Scene() {
   return (
-    <Canvas camera={{ position: [0, 0.5, 7.6], fov: 36, near: 0.5, far: 60 }} dpr={[1, 1.5]} gl={{ alpha: false, toneMapping: NeutralToneMapping }}>
+    <Canvas camera={{ position: [0, 0.5, 7.6], fov: 36, near: 0.5, far: 60 }} dpr={sharpest()} gl={{ alpha: false, toneMapping: NeutralToneMapping }}>
       <FitCamera />
       <Backdrop />
       <Drift />

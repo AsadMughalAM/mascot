@@ -45,7 +45,8 @@ class Backdrop {
   private steady = 0;
 
   update(gl: WebGLRenderer, camera: PerspectiveCamera, scene: Scene, delta: number) {
-    const size = gl.getDrawingBufferSize(new Vector2());
+    // Out of focus anyway, so it needn't be redrawn when only the sharpness changes.
+    const size = gl.getSize(new Vector2()).multiplyScalar(1.5).round();
     const { place, night } = look.get();
     const key = `${place} ${night} ${size.x}x${size.y}`;
     const { uFade, uWindow } = this.material.uniforms;

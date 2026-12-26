@@ -16,6 +16,7 @@ import { backdrop } from "./backdrop";
 import { brain } from "./brain";
 import { Bubble, bubble, Pillow } from "./Nap";
 import { EYE_SCALE, furMaterial, furQuality, furUniforms, makeEyeMaterial, skinMaterial } from "./fur";
+import { isPhone, sharpest } from "./device";
 import { puppet, type Part } from "./puppet";
 import { EYE_COLORS, FURS, LIGHTS, look } from "./settings";
 import { sounds } from "./sounds";
@@ -185,7 +186,12 @@ export default function Mascot() {
   const { accessory } = useSyncExternalStore(look.subscribe, look.get, look.initial);
   const get = useThree((state) => state.get);
 
-  const parts = useMemo(() => buildBarfi(window.innerWidth < 768 ? 0.5 : 1), []);
+  const setDpr = useThree((state) => state.setDpr);
+
+  const parts = useMemo(() => {
+    furQuality.begin(isPhone() ? 1.9 : 1);
+    return buildBarfi(isPhone() ? 0.27 : 1);
+  }, []);
 
   useGSAP(() => {
     brain.autoHabits = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -291,6 +297,8 @@ export default function Mascot() {
     if (!root.current || !pose.current || !body.current || !tail.current) return;
     const dt = Math.min(delta, 0.05);
     furQuality.update(delta);
+    const sharp = Math.max(1, sharpest() * furQuality.sharpness);
+    if (Math.abs(sharp - viewport.dpr) > 0.01) setDpr(sharp);
     const time = furUniforms.uTime.value + dt;
     furUniforms.uTime.value = time;
     furUniforms.uPixel.value = (2 * Math.tan(MathUtils.degToRad(18))) / (size.height * viewport.dpr);
